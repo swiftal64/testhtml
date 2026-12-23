@@ -1,1 +1,271 @@
-Hello <b>world</b>.
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link test</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --card: #fff; --text: #1d1d1f; --muted: #6b6b70; --line: #dcdcd8;
+    --accent: #2f6fde; --chip: #ececea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1d; --card: #252528; --text: #ececee; --muted: #9a9aa2; --line: #3a3a3f; --accent: #7aa7ff; --chip: #323236; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px 60px; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  code, .mono { font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; display: flex; gap: 10px; align-items: center; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+  #url { font: 15px/1.35 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+  #url b { font-weight: 600; }
+  #url .dim { color: var(--muted); }
+  #facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #facts span { background: var(--chip); border-radius: 6px; padding: 2px 7px; font-size: 12px; }
+  #facts span b { font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+  .bar > span { color: var(--muted); font-size: 12px; margin-right: 4px; }
+  .bar label { border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; cursor: pointer; background: var(--card); font-size: 12.5px; }
+  .bar input { position: absolute; opacity: 0; pointer-events: none; }
+  .bar label:has(input:checked) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .bar label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  section { margin-top: 22px; }
+  h2 { font-size: 14px; margin: 0 0 2px; }
+  section > p { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  li { display: grid; grid-template-columns: 38px minmax(190px, 1fr) minmax(0, 1.3fr); gap: 10px; align-items: baseline; padding: 7px 12px; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  .id { font: 600 12px ui-monospace, Menlo, monospace; color: var(--muted); }
+  li a, li button { font: inherit; color: var(--accent); text-align: left; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  li code { color: var(--muted); overflow-wrap: anywhere; }
+  #log { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .row { display: flex; gap: 10px; align-items: baseline; }
+  .row button { font: inherit; font-size: 12px; }
+  #hop { padding: 24px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1><span class="swatch" id="swatch"></span><span id="host-name"></span><a id="start" href="#">Back to the start page</a></h1>
+  <div id="url"></div>
+  <div id="facts"></div>
+  <div class="bar" id="modes"><span>Links open with</span></div>
+</header>
+<div id="cases"></div>
+<section>
+  <div class="row"><h2>What this tab has loaded</h2><button id="clear-log" type="button">Clear</button></div>
+  <p>Newest first, kept for this tab. "in page" lines are address changes without a load.</p>
+  <pre id="log" class="mono"></pre>
+</section>
+</main>
+<script>
+const BASE_PATH = null;
+
+const onGitHubPages = location.hostname.endsWith(".github.io");
+const base = BASE_PATH ?? (onGitHubPages ? "/" + location.pathname.split("/")[1] + "/" : "/");
+const START = location.origin + base;
+const samePage = location.pathname + location.search;
+const enc = encodeURIComponent;
+const hop = (how, to, delay = 0) => `${START}?_hop=${how}&delay=${delay}&to=${enc(to)}`;
+const serverRedirect = (to, code = 302) => `https://httpbin.org/redirect-to?status_code=${code}&url=${enc(to)}`;
+
+const params = new URLSearchParams(location.search);
+if (params.has("_hop") && /^https?:/.test(params.get("to") ?? "")) {
+  const to = params.get("to"), how = params.get("_hop"), delay = Math.min(Number(params.get("delay")) || 0, 60000);
+  document.querySelector("main").replaceChildren(Object.assign(document.createElement("p"), { id: "hop", textContent: `On the way to ${to}…` }));
+  if (how === "meta") document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "refresh", content: `${delay / 1000};url=${to}` }));
+  else setTimeout(() => (how === "assign" ? location.assign(to) : location.replace(to)), delay);
+  throw new Error("redirecting");
+}
+
+const MODES = [
+  { id: "link", label: "Plain link", attrs: {} },
+  { id: "blank", label: 'target="_blank"', attrs: { target: "_blank" } },
+  { id: "opener", label: '_blank + rel="opener"', attrs: { target: "_blank", rel: "opener" } },
+  { id: "noreferrer", label: '_blank + rel="noreferrer"', attrs: { target: "_blank", rel: "noreferrer" } },
+  { id: "named", label: 'target="linktest"', attrs: { target: "linktest" } },
+  { id: "window", label: "window.open()", run: (url) => window.open(url) },
+  { id: "popup", label: "window.open() popup", run: (url) => window.open(url, "test-popup", "width=900,height=700") },
+  { id: "assign", label: "location.assign()", run: (url) => location.assign(url) },
+  { id: "replace", label: "location.replace()", run: (url) => location.replace(url) },
+];
+let mode = MODES.find((m) => m.id === localStorage.getItem("linktest-mode")) ?? MODES[0];
+
+const push = (url) => () => { history.pushState({}, "", url); changedInPage("pushState"); };
+const SECTIONS = [
+  {
+    title: "A. Same host, the page loads",
+    note: "The address changes on this host and a new page is fetched.",
+    cases: [
+      ["A1", "Deeper path", START + "week/2026/12/27"],
+      ["A2", "Sibling path", START + "elsewhere"],
+      ["A3", "Trailing slash only (from A2)", START + "elsewhere/"],
+      ["A4", "Upper-case path (from A2)", START + "ELSEWHERE"],
+      ["A5", "Query added", START + "?view=week"],
+      ["A6", "Query changed", START + "?view=month&day=27"],
+      ["A7", "Only a utm_ parameter", START + "?utm_source=linktest"],
+      ["A8", "Only an empty parameter", START + "?flag="],
+      ["A9", "Query and fragment", START + "?view=week#agenda"],
+      ["A10", "index.html spelled out", START + "index.html"],
+    ],
+  },
+  {
+    title: "B. Same host, no load",
+    note: "The address changes in place. Fragment links follow the setting above; the buttons always act in this tab.",
+    cases: [
+      ["B1", "Fragment link", samePage + "#section"],
+      ["B2", "Hashbang fragment link", samePage + "#!/route/27"],
+      ["B3", "pushState: deeper path", push(base + "week/2026/12/27")],
+      ["B4", "pushState: query", push(location.pathname + "?view=week")],
+      ["B5", "pushState: fragment", push(samePage + "#pushed")],
+      ["B6", "replaceState: path", () => { history.replaceState({}, "", base + "replaced"); changedInPage("replaceState"); }],
+      ["B7", "location.hash = …", () => { location.hash = "set-" + (Date.now() % 1000); }],
+      ["B8", "history.back()", () => history.back()],
+    ],
+  },
+  {
+    title: "C. Same host, by redirect",
+    note: "The link is to this host and something other than the click moves the tab on. C5 and C6 leave for httpbin.org and come straight back.",
+    cases: [
+      ["C1", "Meta refresh", hop("meta", START + "refreshed")],
+      ["C2", "Script: location.replace on load", hop("replace", START + "replaced-by-script")],
+      ["C3", "Script: location.assign after 2 s", hop("assign", START + "assigned-later", 2000)],
+      ["C4", "This tab moves itself in 3 s", () => setTimeout(() => (location.href = START + "timer"), 3000)],
+      ["C5", "302 from another site, back to a path here", serverRedirect(START + "landed")],
+      ["C6", "301 from another site, back to a path here", serverRedirect(START + "moved", 301)],
+    ],
+  },
+  {
+    title: "D. Another host",
+    note: "A static site has one host, so these are real outside sites.",
+    cases: [
+      ["D1", "Another site", "https://example.com/"],
+      ["D2", "A second other site", "https://example.org/"],
+      ["D3", "Sibling subdomain of github.io", "https://octocat.github.io/"],
+      ["D4", "www. and no www. (a site that keeps both)", "https://www.wikipedia.org/"],
+      ["D5", "This tab moves itself to another site in 3 s", () => setTimeout(() => (location.href = "https://example.com/"), 3000)],
+      ["D6", "Script here sends it to another site", hop("replace", "https://example.com/")],
+      ["D7", "Meta refresh here to another site", hop("meta", "https://example.com/")],
+    ],
+  },
+  {
+    title: "E. Sign-in shapes",
+    note: "What a sign-in looks like from the tab: a click away to an identity provider, and the trip back.",
+    cases: [
+      ["E1", "Away, and a 302 straight back", serverRedirect(START + "?signed-in=1")],
+      ["E2", "Away, and a 303 straight back", serverRedirect(START + "?signed-in=1", 303)],
+      ["E3", "A real identity provider's page", "https://accounts.google.com/"],
+      ["E4", "Another site's /login page", "https://github.com/login"],
+      ["E5", "Script here, then 302 back (two hops)", hop("replace", serverRedirect(START + "?round-trip=1"))],
+      ["E6", "302 away to a third site", serverRedirect("https://example.com/")],
+    ],
+  },
+  {
+    title: "F. Forms",
+    note: "Submitted with a button. The _blank and named settings above apply as the form's target. A static host takes no POST, so those go to httpbin.org.",
+    cases: [
+      ["F1", "GET here", { method: "get", action: START + "search", fields: { q: "test" } }],
+      ["F2", "GET to another site", { method: "get", action: "https://httpbin.org/get", fields: { q: "test" } }],
+      ["F3", "POST to another site", { method: "post", action: "https://httpbin.org/post", fields: { q: "test" } }],
+      ["F4", "POST to another site, 303 back here", { method: "post", action: serverRedirect(START + "?posted=1", 303) }],
+    ],
+  },
+];
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function control(label, target) {
+  if (typeof target === "function") return el("button", { type: "button", textContent: label, onclick: target });
+  if (typeof target === "object") {
+    const form = el("form", { method: target.method, action: target.action, style: "display:inline" });
+    for (const [name, value] of Object.entries(target.fields ?? {})) form.append(el("input", { type: "hidden", name, value }));
+    if (mode.attrs?.target) form.target = mode.attrs.target;
+    form.append(el("button", { type: "submit", textContent: label }));
+    return form;
+  }
+  const a = el("a", { href: target, textContent: label });
+  for (const [name, value] of Object.entries(mode.attrs ?? {})) a.setAttribute(name, value);
+  if (mode.run) a.addEventListener("click", (event) => { event.preventDefault(); mode.run(a.href); });
+  return a;
+}
+
+const describe = (target) =>
+  typeof target === "function" ? "script, in this tab" : typeof target === "object" ? `${target.method.toUpperCase()} ${target.action}` : target;
+
+function renderCases() {
+  document.getElementById("cases").replaceChildren(
+    ...SECTIONS.map(({ title, note, cases }) =>
+      el("section", {}, el("h2", { textContent: title }), el("p", { textContent: note }),
+        el("ul", {}, ...cases.map(([id, label, target]) =>
+          el("li", {}, el("span", { className: "id", textContent: id }), control(label, target), el("code", { textContent: describe(target) }))))))
+  );
+}
+
+function renderModes() {
+  const bar = document.getElementById("modes");
+  for (const m of MODES) {
+    const input = el("input", { type: "radio", name: "mode", checked: m === mode });
+    input.addEventListener("change", () => { mode = m; localStorage.setItem("linktest-mode", m.id); renderCases(); });
+    bar.append(el("label", {}, input, m.label));
+  }
+}
+
+function renderHere() {
+  const color = "hsl(215 65% 50%)";
+  document.getElementById("swatch").style.background = color;
+  document.getElementById("host-name").textContent = location.host;
+  const start = document.getElementById("start");
+  start.href = START;
+  start.hidden = location.href === START;
+  document.getElementById("url").replaceChildren(
+    el("span", { className: "dim", textContent: location.protocol + "//" }), el("b", { textContent: location.host }),
+    location.pathname, el("span", { className: "dim", textContent: location.search + location.hash }));
+  const nav = performance.getEntriesByType("navigation")[0];
+  const facts = {
+    "loaded by": nav?.type ?? "?",
+    "history length": history.length,
+    referrer: document.referrer || "none",
+    opener: window.opener ? "yes" : "no",
+    "window name": window.name || "none",
+  };
+  document.getElementById("facts").replaceChildren(...Object.entries(facts).map(([k, v]) => el("span", {}, k + ": ", el("b", { textContent: v }))));
+  const past = location.pathname.slice(base.length) + location.search + location.hash;
+  document.title = "Link test" + (past ? ": " + past : "");
+  const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${color}"/></svg>`;
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) link = document.head.appendChild(el("link", { rel: "icon" }));
+  link.href = "data:image/svg+xml," + enc(icon);
+}
+
+function logLine(how) {
+  const lines = JSON.parse(sessionStorage.getItem("linktest-log") ?? "[]");
+  lines.unshift(`${new Date().toLocaleTimeString()}  ${how.padEnd(13)} ${location.href}`);
+  sessionStorage.setItem("linktest-log", JSON.stringify(lines.slice(0, 60)));
+  renderLog();
+}
+function renderLog() {
+  document.getElementById("log").textContent = JSON.parse(sessionStorage.getItem("linktest-log") ?? "[]").join("\n") || "Nothing yet.";
+}
+function changedInPage(how) {
+  renderHere();
+  logLine("in page: " + how);
+}
+
+document.getElementById("clear-log").addEventListener("click", () => { sessionStorage.removeItem("linktest-log"); renderLog(); });
+addEventListener("hashchange", () => changedInPage("hash"));
+addEventListener("popstate", () => changedInPage("back/forward"));
+renderModes();
+renderCases();
+renderHere();
+logLine("load: " + (performance.getEntriesByType("navigation")[0]?.type ?? "?"));
+</script>
+</body>
+</html>
