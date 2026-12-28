@@ -45,6 +45,12 @@
   .row { display: flex; gap: 10px; align-items: baseline; }
   .row button { font: inherit; font-size: 12px; }
   #hop { padding: 24px; }
+  .bar input[type="text"], .bar input[type="number"] { position: static; opacity: 1; pointer-events: auto; font: inherit; font-size: 12.5px; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; }
+  .bar input[type="text"] { width: 170px; }
+  .bar input[type="number"] { width: 58px; }
+  .bar button, .bar a.button { font: inherit; font-size: 12.5px; color: var(--accent); background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; cursor: pointer; text-decoration: none; }
+  .bar .field { color: var(--muted); font-size: 12.5px; display: inline-flex; gap: 5px; align-items: center; border: 0; background: none; padding: 0; }
+  #title-now { font-weight: 600; font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -54,6 +60,17 @@
   <div id="url"></div>
   <div id="facts"></div>
   <div class="bar" id="modes"><span>Links open with</span></div>
+  <form class="bar" id="title-form">
+    <span>Title</span>
+    <input type="text" name="title" placeholder="text (optional)" aria-label="Title text">
+    <label class="field">after <input type="number" name="after" min="0" step="any" placeholder="0"> s</label>
+    <label class="field">then every <input type="number" name="every" min="0" step="any" placeholder="off"> s</label>
+    <button type="submit">Apply here</button>
+    <a class="button" id="title-link" href="#">Open with these</a>
+    <button type="button" id="title-stop">Reset</button>
+    <span>now: <span id="title-now"></span></span>
+  </form>
+  <div class="bar" id="views"><span>Show</span></div>
 </header>
 <div id="cases"></div>
 <section>
@@ -72,6 +89,14 @@ const samePage = location.pathname + location.search;
 const enc = encodeURIComponent;
 const hop = (how, to, delay = 0) => `${START}?_hop=${how}&delay=${delay}&to=${enc(to)}`;
 const serverRedirect = (to, code = 302) => `https://httpbin.org/redirect-to?status_code=${code}&url=${enc(to)}`;
+
+const titled = (path, after, every, title) => {
+  const url = new URL(START + path);
+  if (title) url.searchParams.set("title", title);
+  if (after) url.searchParams.set("after", after);
+  if (every) url.searchParams.set("every", every);
+  return url.href;
+};
 
 const params = new URLSearchParams(location.search);
 if (params.has("_hop") && /^https?:/.test(params.get("to") ?? "")) {
@@ -137,6 +162,7 @@ const SECTIONS = [
       ["C4", "This tab moves itself in 3 s", () => setTimeout(() => (location.href = START + "timer"), 3000)],
       ["C5", "302 from another site, back to a path here", serverRedirect(START + "landed")],
       ["C6", "301 from another site, back to a path here", serverRedirect(START + "moved", 301)],
+      ["C7", "Copy an address that redirects as it loads", { copy: hop("replace", START + "replaced-by-script") }],
     ],
   },
   {
@@ -150,6 +176,8 @@ const SECTIONS = [
       ["D5", "This tab moves itself to another site in 3 s", () => setTimeout(() => (location.href = "https://example.com/"), 3000)],
       ["D6", "Script here sends it to another site", hop("replace", "https://example.com/")],
       ["D7", "Meta refresh here to another site", hop("meta", "https://example.com/")],
+      ["D8", 'Another site, always target="_blank"', { href: "https://example.com/", as: "blank" }],
+      ["D9", "Another site, always window.open()", { href: "https://example.com/", as: "window" }],
     ],
   },
   {
@@ -162,6 +190,7 @@ const SECTIONS = [
       ["E4", "Another site's /login page", "https://github.com/login"],
       ["E5", "Script here, then 302 back (two hops)", hop("replace", serverRedirect(START + "?round-trip=1"))],
       ["E6", "302 away to a third site", serverRedirect("https://example.com/")],
+      ["E7", "Same as E1, by another service", `https://httpbingo.org/redirect-to?status_code=302&url=${enc(START + "?signed-in=1")}`],
     ],
   },
   {
@@ -174,7 +203,33 @@ const SECTIONS = [
       ["F4", "POST to another site, 303 back here", { method: "post", action: serverRedirect(START + "?posted=1", 303) }],
     ],
   },
+  {
+    title: "G. Titles",
+    note: "The page's title changes by itself. The buttons act here and leave the address alone; the links load a page that does it, with title=, after= and every= (seconds) in the address.",
+    cases: [
+      ["G1", "Here: title changes once, after 3 s", () => runTitle({ after: 3 })],
+      ["G2", "Here: title changes every second", () => runTitle({ every: 1 })],
+      ["G3", "Here: back to the page's own title", () => runTitle({})],
+      ["G4", "Load: title changes once, after 3 s", titled("", 3)],
+      ["G5", "Load: title changes every second", titled("", 0, 1)],
+      ["G6", "Load a deeper path: title changes every second", titled("week/2026/12/27", 0, 1)],
+    ],
+  },
+  {
+    title: "H. Addresses to type",
+    note: "Each button copies an address. Open example.com in the tab first, then paste it into the address bar and press Return.",
+    cases: [
+      ["H1", "www. in front", { copy: "www.example.com" }],
+      ["H2", "Another site", { copy: "apple.com" }],
+      ["H3", "Deeper path", { copy: "example.com/foo" }],
+      ["H4", "Path and fragment", { copy: "example.com/foo#123" }],
+      ["H5", "Query", { copy: "example.com/?123" }],
+      ["H6", "An identity provider", { copy: "accounts.google.com" }],
+    ],
+  },
 ];
+const SHORT_LIST = new Set("A1 A5 A7 B1 B2 B3 C2 C7 D1 D3 D8 D9 E1 E3 E4 E7 G1 G2 G3 H1 H2 H3 H4 H5 H6".split(" "));
+let shortList = localStorage.getItem("linktest-view") !== "all";
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -184,6 +239,19 @@ function el(tag, props = {}, ...children) {
 
 function control(label, target) {
   if (typeof target === "function") return el("button", { type: "button", textContent: label, onclick: target });
+  if (target.copy) {
+    const button = el("button", { type: "button", textContent: label });
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(target.copy);
+        button.textContent = label + " (copied)";
+      } catch {
+        prompt("Copy this address:", target.copy);
+      }
+    });
+    return button;
+  }
+  if (target.href) return link(label, target.href, MODES.find((m) => m.id === target.as));
   if (typeof target === "object") {
     const form = el("form", { method: target.method, action: target.action, style: "display:inline" });
     for (const [name, value] of Object.entries(target.fields ?? {})) form.append(el("input", { type: "hidden", name, value }));
@@ -191,18 +259,24 @@ function control(label, target) {
     form.append(el("button", { type: "submit", textContent: label }));
     return form;
   }
-  const a = el("a", { href: target, textContent: label });
-  for (const [name, value] of Object.entries(mode.attrs ?? {})) a.setAttribute(name, value);
-  if (mode.run) a.addEventListener("click", (event) => { event.preventDefault(); mode.run(a.href); });
+  return link(label, target, mode);
+}
+
+function link(label, href, how) {
+  const a = el("a", { href, textContent: label });
+  for (const [name, value] of Object.entries(how.attrs ?? {})) a.setAttribute(name, value);
+  if (how.run) a.addEventListener("click", (event) => { event.preventDefault(); how.run(a.href); });
   return a;
 }
 
 const describe = (target) =>
-  typeof target === "function" ? "script, in this tab" : typeof target === "object" ? `${target.method.toUpperCase()} ${target.action}` : target;
+  target.copy ?? target.href ?? (typeof target === "function" ? "script, in this tab" : typeof target === "object" ? `${target.method.toUpperCase()} ${target.action}` : target);
 
 function renderCases() {
   document.getElementById("cases").replaceChildren(
-    ...SECTIONS.map(({ title, note, cases }) =>
+    ...SECTIONS.map((section) => ({ ...section, cases: section.cases.filter(([id]) => !shortList || SHORT_LIST.has(id)) }))
+      .filter(({ cases }) => cases.length)
+      .map(({ title, note, cases }) =>
       el("section", {}, el("h2", { textContent: title }), el("p", { textContent: note }),
         el("ul", {}, ...cases.map(([id, label, target]) =>
           el("li", {}, el("span", { className: "id", textContent: id }), control(label, target), el("code", { textContent: describe(target) }))))))
@@ -216,6 +290,61 @@ function renderModes() {
     input.addEventListener("change", () => { mode = m; localStorage.setItem("linktest-mode", m.id); renderCases(); });
     bar.append(el("label", {}, input, m.label));
   }
+}
+
+function renderViews() {
+  const bar = document.getElementById("views");
+  for (const [isShort, label] of [[true, "Short list"], [false, "Everything"]]) {
+    const input = el("input", { type: "radio", name: "view", checked: isShort === shortList });
+    input.addEventListener("change", () => { shortList = isShort; localStorage.setItem("linktest-view", isShort ? "short" : "all"); renderCases(); });
+    bar.append(el("label", {}, input, label));
+  }
+}
+
+let ownTitle = "", titlePrefix = "", titleText = "", titleTimers = [];
+function showTitle() {
+  document.title = titlePrefix + (titleText || ownTitle);
+  document.getElementById("title-now").textContent = document.title;
+}
+function runTitle({ title = "", after = 0, every = 0 }) {
+  for (const stop of titleTimers) stop();
+  titleTimers = [];
+  titlePrefix = titleText = "";
+  showTitle();
+  if (!title && !after && !every) return;
+  let count = 0;
+  const change = () => {
+    count += 1;
+    titleText = title;
+    titlePrefix = every ? `${count} · ` : title ? "" : "Changed · ";
+    showTitle();
+  };
+  const first = setTimeout(() => {
+    change();
+    if (!every) return;
+    const ticking = setInterval(change, every * 1000);
+    titleTimers.push(() => clearInterval(ticking));
+  }, after * 1000);
+  titleTimers.push(() => clearTimeout(first));
+}
+const seconds = (value) => Math.min(Math.max(Number(value) || 0, 0), 3600);
+const titleForm = document.getElementById("title-form");
+const titleInputs = () => ({
+  title: titleForm.elements.title.value.trim(),
+  after: seconds(titleForm.elements.after.value),
+  every: titleForm.elements.every.value ? Math.max(seconds(titleForm.elements.every.value), 0.1) : 0,
+});
+function startTitle() {
+  for (const name of ["title", "after", "every"]) titleForm.elements[name].value = params.get(name) ?? "";
+  const updateLink = () => {
+    const { title, after, every } = titleInputs();
+    document.getElementById("title-link").href = titled("", after, every, title);
+  };
+  titleForm.addEventListener("input", updateLink);
+  titleForm.addEventListener("submit", (event) => { event.preventDefault(); runTitle(titleInputs()); });
+  document.getElementById("title-stop").addEventListener("click", () => { titleForm.reset(); for (const name of ["title", "after", "every"]) titleForm.elements[name].value = ""; updateLink(); runTitle({}); });
+  updateLink();
+  runTitle(titleInputs());
 }
 
 function renderHere() {
@@ -238,7 +367,8 @@ function renderHere() {
   };
   document.getElementById("facts").replaceChildren(...Object.entries(facts).map(([k, v]) => el("span", {}, k + ": ", el("b", { textContent: v }))));
   const past = location.pathname.slice(base.length) + location.search + location.hash;
-  document.title = "Link test" + (past ? ": " + past : "");
+  ownTitle = "Link test" + (past ? ": " + past : "");
+  showTitle();
   const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${color}"/></svg>`;
   let link = document.querySelector('link[rel="icon"]');
   if (!link) link = document.head.appendChild(el("link", { rel: "icon" }));
@@ -263,8 +393,10 @@ document.getElementById("clear-log").addEventListener("click", () => { sessionSt
 addEventListener("hashchange", () => changedInPage("hash"));
 addEventListener("popstate", () => changedInPage("back/forward"));
 renderModes();
+renderViews();
 renderCases();
 renderHere();
+startTitle();
 logLine("load: " + (performance.getEntriesByType("navigation")[0]?.type ?? "?"));
 </script>
 </body>
